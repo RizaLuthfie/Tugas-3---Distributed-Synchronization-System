@@ -290,6 +290,5 @@ curl http://localhost:8003/cache/get/user:1
 
 ## Link
 
-- **GitHub Repository:** [link_github_anda]
+- **GitHub Repository:** https://github.com/RizaLuthfie/Tugas-3---Distributed-Synchronization-System
 - **Video Demo YouTube:** https://youtu.be/jRbRF4uue94?si=LYyy_Oi4AU3KX8DL
-- **Docker Hub:** [link_dockerhub_anda] 
