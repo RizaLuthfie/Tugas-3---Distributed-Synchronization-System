@@ -1,0 +1,57 @@
+version: '3.8'
+
+services:
+  lock-manager:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.node
+    container_name: lock_node_1
+    ports:
+      - "8001:8001"
+      - "8101:8101"  # Raft port
+    environment:
+      - NODE_ID=node_1
+      - NODE_PORT=8001
+      - CLUSTER_NODES=lock-manager:8001,queue-node:8002,cache-node:8003
+    command: python run_node.py --type lock --id node_1 --port 8001 --host 0.0.0.0
+    networks:
+      - dist_net
+    restart: unless-stopped
+
+  queue-node:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.node
+    container_name: queue_node_2
+    ports:
+      - "8002:8002"
+    environment:
+      - NODE_ID=node_2
+      - NODE_PORT=8002
+    command: python run_node.py --type queue --id node_2 --port 8002 --host 0.0.0.0 --peers lock-manager:8001,cache-node:8003
+    networks:
+      - dist_net
+    depends_on:
+      - lock-manager
+    restart: unless-stopped
+
+  cache-node:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.node
+    container_name: cache_node_3
+    ports:
+      - "8003:8003"
+    environment:
+      - NODE_ID=node_3
+      - NODE_PORT=8003
+    command: python run_node.py --type cache --id node_3 --port 8003 --host 0.0.0.0 --peers lock-manager:8001,queue-node:8002
+    networks:
+      - dist_net
+    depends_on:
+      - lock-manager
+    restart: unless-stopped
+
+networks:
+  dist_net:
+    driver: bridge

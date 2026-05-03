@@ -1,0 +1,19 @@
+FROM python:3.11-slim
+
+WORKDIR /app
+
+# Install dependencies
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Copy source
+COPY src/ ./src/
+COPY run_node.py .
+COPY .env.example .env
+
+# Create logs directory
+RUN mkdir -p logs
+
+EXPOSE 8001 8002 8003
+
+CMD ["python", "run_node.py", "--type", "lock", "--id", "node_1", "--port", "8001"]

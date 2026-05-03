@@ -1,0 +1,15 @@
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Environment variables
+.env
+
+# Ide / Editor
+.vscode/
+.idea/
+
+# Testing & Logs
+.pytest_cache/
+logs/

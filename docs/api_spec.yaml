@@ -1,0 +1,525 @@
+openapi: 3.0.3
+info:
+  title: Distributed Synchronization System API
+  description: |
+    API untuk sistem sinkronisasi terdistribusi yang terdiri dari:
+    - Distributed Lock Manager (Raft Consensus)
+    - Distributed Queue (Consistent Hashing)
+    - Distributed Cache (MESI Protocol)
+  version: 1.0.0
+  contact:
+    name: Tugas 3 - Sistem Paralel dan Terdistribusi
+
+servers:
+  - url: http://localhost:8001
+    description: Lock Manager Node
+  - url: http://localhost:8002
+    description: Queue Node
+  - url: http://localhost:8003
+    description: Cache Node
+
+tags:
+  - name: health
+    description: Health check endpoints
+  - name: lock
+    description: Distributed Lock Manager endpoints
+  - name: raft
+    description: Raft consensus status endpoints
+  - name: queue
+    description: Distributed Queue endpoints
+  - name: cache
+    description: Distributed Cache endpoints
+
+paths:
+
+  # ─── HEALTH ───────────────────────────────────
+  /health:
+    get:
+      tags: [health]
+      summary: Health check node
+      description: Mengecek apakah node sedang berjalan
+      responses:
+        '200':
+          description: Node berjalan normal
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  node_id:
+                    type: string
+                    example: node_1
+                  uptime:
+                    type: number
+                    example: 42.5
+
+  /info:
+    get:
+      tags: [health]
+      summary: Informasi node
+      responses:
+        '200':
+          description: Informasi detail node
+          content:
+            application/json:
+              schema:
+                type: object
+
+  # ─── DISTRIBUTED LOCK ─────────────────────────
+  /lock/acquire:
+    post:
+      tags: [lock]
+      summary: Acquire distributed lock
+      description: |
+        Mengambil distributed lock untuk sebuah resource.
+        Menggunakan Raft Consensus untuk menjamin consistency.
+        Support shared dan exclusive lock.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [resource, requester]
+              properties:
+                resource:
+                  type: string
+                  description: Nama resource yang ingin di-lock
+                  example: database_resource
+                requester:
+                  type: string
+                  description: ID client yang meminta lock
+                  example: client_A
+                type:
+                  type: string
+                  enum: [exclusive, shared]
+                  default: exclusive
+                  description: Tipe lock
+            examples:
+              exclusive_lock:
+                summary: Exclusive lock
+                value:
+                  resource: database_resource
+                  requester: client_A
+                  type: exclusive
+              shared_lock:
+                summary: Shared lock
+                value:
+                  resource: read_resource
+                  requester: client_B
+                  type: shared
+      responses:
+        '200':
+          description: Hasil acquire lock
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  resource:
+                    type: string
+                  owner:
+                    type: string
+                  error:
+                    type: string
+                    description: Error message jika gagal
+              examples:
+                success:
+                  value:
+                    success: true
+                    resource: database_resource
+                    owner: client_A
+                lock_held:
+                  value:
+                    success: false
+                    error: lock_held
+                    holder: client_A
+                    queued: true
+                no_leader:
+                  value:
+                    success: false
+                    error: no_leader
+
+  /lock/release:
+    post:
+      tags: [lock]
+      summary: Release distributed lock
+      description: Melepaskan lock yang sebelumnya di-acquire
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [resource, requester]
+              properties:
+                resource:
+                  type: string
+                  example: database_resource
+                requester:
+                  type: string
+                  example: client_A
+      responses:
+        '200':
+          description: Hasil release lock
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  resource:
+                    type: string
+                  error:
+                    type: string
+
+  /lock/status:
+    get:
+      tags: [lock]
+      summary: Status semua lock yang aktif
+      responses:
+        '200':
+          description: Daftar lock yang sedang dipegang
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  held_locks:
+                    type: object
+                    additionalProperties:
+                      type: string
+                    example:
+                      database_resource: client_A
+                  lock_queues:
+                    type: object
+                  node_id:
+                    type: string
+
+  # ─── RAFT STATUS ──────────────────────────────
+  /raft/status:
+    get:
+      tags: [raft]
+      summary: Status Raft consensus
+      description: Menampilkan state Raft node saat ini
+      responses:
+        '200':
+          description: Status Raft node
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  node_id:
+                    type: string
+                    example: node_1
+                  state:
+                    type: string
+                    enum: [follower, candidate, leader]
+                    example: leader
+                  term:
+                    type: integer
+                    example: 3
+                  leader_id:
+                    type: string
+                    example: node_1
+                  log_length:
+                    type: integer
+                    example: 5
+                  metrics:
+                    type: object
+
+  # ─── DISTRIBUTED QUEUE ────────────────────────
+  /queue/produce:
+    post:
+      tags: [queue]
+      summary: Publish message ke queue
+      description: |
+        Mengirim message ke distributed queue.
+        Menggunakan consistent hashing untuk menentukan node target.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [queue, payload]
+              properties:
+                queue:
+                  type: string
+                  description: Nama queue
+                  example: task_queue
+                payload:
+                  type: object
+                  description: Isi message
+                  example:
+                    task_id: 1
+                    data: process_item
+                producer_id:
+                  type: string
+                  example: producer_1
+      responses:
+        '200':
+          description: Message berhasil diproduksi
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message_id:
+                    type: string
+                    example: 550e8400-e29b-41d4-a716-446655440000
+                  routed_to:
+                    type: string
+                    description: Node yang menerima message (jika di-route)
+
+  /queue/consume:
+    post:
+      tags: [queue]
+      summary: Consume message dari queue
+      description: |
+        Mengambil message dari queue (FIFO).
+        Message masuk ke in-flight state sampai di-ACK.
+        Jika tidak di-ACK dalam 30 detik, akan di-redeliver (at-least-once).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [queue]
+              properties:
+                queue:
+                  type: string
+                  example: task_queue
+                consumer_id:
+                  type: string
+                  example: consumer_1
+      responses:
+        '200':
+          description: Message atau error queue kosong
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      payload:
+                        type: object
+                      queue_name:
+                        type: string
+                      delivery_attempts:
+                        type: integer
+                  error:
+                    type: string
+                    example: queue_empty
+
+  /queue/ack:
+    post:
+      tags: [queue]
+      summary: Acknowledge message
+      description: |
+        Konfirmasi bahwa message sudah diproses.
+        Menghapus message dari in-flight tracking.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message_id]
+              properties:
+                message_id:
+                  type: string
+                  example: 550e8400-e29b-41d4-a716-446655440000
+      responses:
+        '200':
+          description: ACK berhasil atau message tidak ditemukan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  error:
+                    type: string
+
+  /queue/status:
+    get:
+      tags: [queue]
+      summary: Status queue dan metrics
+      responses:
+        '200':
+          description: Status lengkap queue node
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  node_id:
+                    type: string
+                  queues:
+                    type: object
+                    description: Nama queue dan jumlah message
+                  in_flight:
+                    type: integer
+                  dead_letters:
+                    type: object
+                  ring_nodes:
+                    type: array
+                    items:
+                      type: string
+                  metrics:
+                    type: object
+
+  # ─── DISTRIBUTED CACHE ────────────────────────
+  /cache/get/{key}:
+    get:
+      tags: [cache]
+      summary: Get nilai dari cache
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+          example: user:1001
+      responses:
+        '200':
+          description: Cache hit atau miss
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  found:
+                    type: boolean
+                  key:
+                    type: string
+                  value:
+                    description: Nilai yang disimpan (null jika miss)
+                  mesi_state:
+                    type: string
+                    enum: [M, E, S, I]
+                  access_count:
+                    type: integer
+
+  /cache/put:
+    post:
+      tags: [cache]
+      summary: Set nilai ke cache
+      description: |
+        Menyimpan nilai ke cache dengan MESI state.
+        Jika broadcast=true, mengirim invalidation ke semua peer (MESI protocol).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [key, value]
+              properties:
+                key:
+                  type: string
+                  example: user:1001
+                value:
+                  description: Nilai yang disimpan
+                  example:
+                    name: Alice
+                    role: admin
+                broadcast:
+                  type: boolean
+                  default: true
+                  description: Broadcast invalidation ke peers (MESI)
+      responses:
+        '200':
+          description: Nilai berhasil disimpan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  key:
+                    type: string
+                  state:
+                    type: string
+                    enum: [M, E, S, I]
+
+  /cache/delete/{key}:
+    delete:
+      tags: [cache]
+      summary: Hapus key dari cache dan broadcast invalidasi
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Key berhasil dihapus
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  key:
+                    type: string
+
+  /cache/status:
+    get:
+      tags: [cache]
+      summary: Status cache dan metrics
+      responses:
+        '200':
+          description: Status lengkap cache node
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  node_id:
+                    type: string
+                  cache_size:
+                    type: integer
+                  hit_rate:
+                    type: number
+                    minimum: 0
+                    maximum: 1
+                  metrics:
+                    type: object
+                    properties:
+                      hits:
+                        type: integer
+                      misses:
+                        type: integer
+                      writes:
+                        type: integer
+                      invalidations_sent:
+                        type: integer
+                      invalidations_received:
+                        type: integer
+                  cached_keys:
+                    type: array
+                    items:
+                      type: string
